@@ -697,6 +697,21 @@ def datos_articulo_almacen():
     return nombre, unidad, ubicacion, nota
 
 
+def precio_unitario_almacen():
+    texto = request.form.get('precio_unitario', '').strip()
+    if not texto:
+        return None
+    try:
+        precio = Decimal(texto)
+    except (InvalidOperation, ValueError):
+        raise ValueError('Indica un precio unitario válido en RD$.') from None
+    if (not precio.is_finite() or precio < 0
+            or precio > Decimal('99999999.99')
+            or precio.as_tuple().exponent < -2):
+        raise ValueError('El precio debe estar entre RD$ 0.00 y RD$ 99,999,999.99, con hasta dos decimales.')
+    return precio
+
+
 def cantidad_articulo_almacen(campo='cantidad'):
     texto = request.form.get(campo, '').strip()
     if not re.fullmatch(r'[0-9]{1,9}', texto):
@@ -714,12 +729,12 @@ def almacen():
         with conectar() as conexion:
             with conexion.cursor(row_factory=dict_row) as cursor:
                 cursor.execute("""
-                    SELECT id,nombre,cantidad,unidad,ubicacion,nota
+                    SELECT id,nombre,cantidad,unidad,ubicacion,nota,precio_unitario
                     FROM almacen_articulos WHERE archivado=FALSE ORDER BY nombre,id
                 """)
                 articulos=cursor.fetchall()
                 cursor.execute("""
-                    SELECT id,nombre,cantidad,unidad
+                    SELECT id,nombre,cantidad,unidad,precio_unitario
                     FROM almacen_articulos WHERE archivado=TRUE ORDER BY id DESC
                 """)
                 archivados=cursor.fetchall()
@@ -736,6 +751,10 @@ def almacen():
             'almacen.html', articulos=articulos, archivados=archivados,
             movimientos=movimientos, con_existencia=sum(1 for a in articulos if a['cantidad']>0),
             agotados=sum(1 for a in articulos if a['cantidad']==0),
+            sin_precio=sum(1 for a in articulos if a['precio_unitario'] is None),
+            valor_almacen=sum(
+                (a['precio_unitario'] or Decimal('0')) * a['cantidad'] for a in articulos
+            ),
         )
     except psycopg.Error:
         app.logger.exception('Error cargando almacén')
@@ -750,12 +769,13 @@ def crear_articulo_almacen():
     try:
         nombre,unidad,ubicacion,nota=datos_articulo_almacen()
         cantidad=cantidad_articulo_almacen()
+        precio_unitario=precio_unitario_almacen()
         with conectar() as conexion:
             with conexion.cursor(row_factory=dict_row) as cursor:
                 cursor.execute("""
-                    INSERT INTO almacen_articulos(nombre,cantidad,unidad,ubicacion,nota)
-                    VALUES (%s,%s,%s,%s,%s) RETURNING id
-                """, (nombre,cantidad,unidad,ubicacion,nota))
+                    INSERT INTO almacen_articulos(nombre,cantidad,unidad,ubicacion,nota,precio_unitario)
+                    VALUES (%s,%s,%s,%s,%s,%s) RETURNING id
+                """, (nombre,cantidad,unidad,ubicacion,nota,precio_unitario))
                 articulo_id=cursor.fetchone()['id']
                 if cantidad>0:
                     cursor.execute("""
@@ -779,13 +799,14 @@ def editar_articulo_almacen(articulo_id):
     validar_csrf()
     try:
         nombre,unidad,ubicacion,nota=datos_articulo_almacen()
+        precio_unitario=precio_unitario_almacen()
         with conectar() as conexion:
             with conexion.cursor() as cursor:
                 cursor.execute("""
                     UPDATE almacen_articulos
-                    SET nombre=%s,unidad=%s,ubicacion=%s,nota=%s,actualizado_en=now()
+                    SET nombre=%s,unidad=%s,ubicacion=%s,nota=%s,precio_unitario=%s,actualizado_en=now()
                     WHERE id=%s AND archivado=FALSE
-                """, (nombre,unidad,ubicacion,nota,articulo_id))
+                """, (nombre,unidad,ubicacion,nota,precio_unitario,articulo_id))
                 if cursor.rowcount!=1:
                     raise ValueError('El artículo no está disponible para editar.')
         flash('Artículo actualizado correctamente.', 'success')

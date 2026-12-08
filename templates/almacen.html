@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Almacén · Pa Picar</title>
 <link rel="stylesheet" href="{{ url_for('static',filename='estilos.css') }}">
 <link rel="stylesheet" href="{{ url_for('static',filename='pa-picar-marca.css') }}">
@@ -11,10 +11,12 @@
 .almacen-titulo .sobretitulo{font-size:12px;letter-spacing:.12em;font-weight:800}
 .almacen-titulo h1{font-size:29px;margin:4px 0 7px}
 .almacen-titulo p{max-width:780px;color:#805c45;font-size:14px;line-height:1.5}
-.almacen-resumen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 19px}
+.almacen-resumen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 19px}
 .almacen-metrica{border:1px solid #e6d2bf;border-radius:14px;background:#fffaf4;padding:15px}
 .almacen-metrica small{font-size:12px;color:#85634e;display:block}
-.almacen-metrica strong{font-size:29px;color:#77401d;display:block;margin-top:4px}
+.almacen-metrica strong{font-size:29px;color:#77401d;display:block;margin-top:4px;overflow-wrap:anywhere}
+.almacen-metrica .valor-monetario{font-size:23px}
+.almacen-metrica .ayuda-valor{font-size:11px;color:#85634e;line-height:1.35;margin-top:3px}
 .almacen-panel{border:1px solid #e6d2bf;border-radius:16px;background:#fffaf4;padding:18px;margin-bottom:18px}
 .almacen-panel h2{font-size:19px;margin:0 0 8px}
 .almacen-panel > p{font-size:13px;color:#805c45;line-height:1.5}
@@ -34,6 +36,10 @@
 .almacen-card .nombre-id{font-size:11px;color:#85634e;font-weight:500}
 .almacen-card .cantidad{font-size:13px;color:#805c45;margin:10px 0}
 .almacen-card .cantidad strong{font-size:24px;color:#77401d}
+.almacen-card .datos-precio{display:grid;gap:3px;padding:10px 11px;margin:10px 0 12px;
+  background:#f5e8d7;border:1px solid #e6d2bf;border-radius:10px;font-size:12px;color:#805c45}
+.almacen-card .datos-precio strong{color:#63391f;font-size:14px}
+.almacen-card .datos-precio .sin-precio{font-style:italic;color:#9b4336}
 .almacen-card .ubicacion{font-size:12px;color:#85634e;margin:4px 0;overflow-wrap:anywhere}
 .almacen-card .nota{font-size:12px;color:#805c45;margin:5px 0 13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .almacen-card .agotado{display:inline-block;margin-left:7px;border-radius:99px;background:#f9e1d9;color:#983b2d;font-size:11px;font-weight:800;padding:3px 8px}
@@ -92,6 +98,11 @@
     <div class="almacen-metrica"><small>Artículos registrados</small><strong>{{ articulos|length }}</strong></div>
     <div class="almacen-metrica"><small>Con existencias</small><strong>{{ con_existencia }}</strong></div>
     <div class="almacen-metrica"><small>Agotados</small><strong>{{ agotados }}</strong></div>
+    <div class="almacen-metrica">
+      <small>Valor registrado del almacén</small>
+      <strong class="valor-monetario">RD$ {{ '%.2f'|format(valor_almacen) }}</strong>
+      {% if sin_precio %}<div class="ayuda-valor">{{ sin_precio }} artículo(s) sin precio, no incluidos en el cálculo.</div>{% endif %}
+    </div>
   </section>
 
   <section class="almacen-panel">
@@ -108,6 +119,11 @@
         <label for="cantidad-articulo">Cantidad actual *</label>
         <input id="cantidad-articulo" name="cantidad" type="number" inputmode="numeric"
                step="1" min="0" max="100000000" value="0" required>
+      </div>
+      <div class="almacen-campo">
+        <label for="precio-articulo">Precio por unidad (RD$, opcional)</label>
+        <input id="precio-articulo" name="precio_unitario" type="number" inputmode="decimal"
+               step="0.01" min="0" max="99999999.99" placeholder="Ej.: 25.00">
       </div>
       <div class="almacen-campo">
         <label for="unidad-articulo">Unidad de medida *</label>
@@ -138,6 +154,14 @@
       <article class="almacen-card" data-buscar="{{ (p.nombre ~ ' ' ~ p.ubicacion ~ ' ' ~ p.nota)|lower }}">
         <h3>{{ p.nombre }} <span class="nombre-id">#{{ p.id }}</span></h3>
         <p class="cantidad">Existencias: <strong>{{ p.cantidad }}</strong> {{ p.unidad }}{% if p.cantidad == 0 %}<span class="agotado">Agotado</span>{% endif %}</p>
+        <div class="datos-precio">
+          {% if p.precio_unitario is not none %}
+            <span>Precio por {{ p.unidad }}: <strong>RD$ {{ '%.2f'|format(p.precio_unitario) }}</strong></span>
+            <span>Valor total: <strong>RD$ {{ '%.2f'|format(p.cantidad * p.precio_unitario) }}</strong></span>
+          {% else %}
+            <span class="sin-precio">Precio pendiente de asignar</span>
+          {% endif %}
+        </div>
         {% if p.ubicacion %}<p class="ubicacion"><strong>Ubicación:</strong> {{ p.ubicacion }}</p>{% endif %}
         {% if p.nota %}<p class="nota">{{ p.nota }}</p>{% endif %}
 
@@ -169,6 +193,12 @@
               </label>
               <label>Unidad
                 <input name="unidad" maxlength="30" value="{{ p.unidad }}" required>
+              </label>
+              <label>Precio por unidad (RD$)
+                <input name="precio_unitario" type="number" inputmode="decimal"
+                       step="0.01" min="0" max="99999999.99"
+                       value="{{ '%.2f'|format(p.precio_unitario) if p.precio_unitario is not none else '' }}"
+                       placeholder="Sin precio asignado">
               </label>
               <label>Ubicación
                 <input name="ubicacion" maxlength="100" value="{{ p.ubicacion }}">
@@ -206,7 +236,9 @@
     <p>No se pierde la información de los artículos retirados.</p>
     {% for p in archivados %}
       <div class="fila">
-        <span><strong>{{ p.nombre }}</strong> · {{ p.cantidad }} {{ p.unidad }}</span>
+        <span><strong>{{ p.nombre }}</strong> · {{ p.cantidad }} {{ p.unidad }}
+          {% if p.precio_unitario is not none %} · RD$ {{ '%.2f'|format(p.precio_unitario) }} por unidad{% endif %}
+        </span>
         <form method="post" action="{{ url_for('recuperar_articulo_almacen',articulo_id=p.id) }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button type="submit">Recuperar</button>

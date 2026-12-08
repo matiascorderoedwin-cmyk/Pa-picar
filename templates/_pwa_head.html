@@ -8,3 +8,10 @@
 <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('pwa_icon', size=180) }}">
 <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('pwa_icon', size=192) }}">
 <script src="{{ url_for('static', filename='pwa/register.js') }}" defer></script>
+<style>
+  /* En la PWA móvil, sin zoom gestual; los campos de 16px no disparan el autozoom de iOS. */
+  @media (pointer: coarse) {
+    html, body { touch-action: pan-x pan-y; }
+    input, select, textarea { font-size: 16px !important; }
+  }
+</style>
