@@ -53,12 +53,13 @@ def conectar():
 
 # Permisos de secciones: comprobados en el servidor en cada petición.
 # Los cambios hechos por un administrador surten efecto en la próxima petición.
-PERMISOS = ('productos', 'ventas', 'pedidos', 'administracion', 'reportes', 'usuarios')
+PERMISOS = ('productos', 'ventas', 'pedidos', 'administracion', 'almacen', 'reportes', 'usuarios')
 ETIQUETAS_PERMISOS = (
     ('productos', 'Productos y catálogo'),
     ('ventas', 'Ventas y facturas'),
     ('pedidos', 'Pedidos de clientes'),
-    ('administracion', 'Administración e inventario'),
+    ('administracion', 'Administración y productos'),
+    ('almacen', 'Almacén de materiales'),
     ('reportes', 'Reportes detallados'),
     ('usuarios', 'Gestionar cuentas de usuario'),
 )
@@ -76,12 +77,12 @@ RUTAS_PERMISOS = {
     'suscribir_avisos_pedidos': 'pedidos',
     'cancelar_avisos_pedidos': 'pedidos',
     'administracion': 'administracion',
-    'almacen': 'administracion',
-    'crear_articulo_almacen': 'administracion',
-    'editar_articulo_almacen': 'administracion',
-    'ajustar_articulo_almacen': 'administracion',
-    'retirar_articulo_almacen': 'administracion',
-    'recuperar_articulo_almacen': 'administracion',
+    'almacen': 'almacen',
+    'crear_articulo_almacen': 'almacen',
+    'editar_articulo_almacen': 'almacen',
+    'ajustar_articulo_almacen': 'almacen',
+    'retirar_articulo_almacen': 'almacen',
+    'recuperar_articulo_almacen': 'almacen',
     'editar_producto': 'administracion',
     'movimiento_producto': 'administracion',
     'ajustar_existencias_producto': 'administracion',
@@ -96,10 +97,7 @@ RUTAS_PERMISOS = {
     'clave_usuario_web': 'usuarios',
 }
 RUTAS_SOLO_ADMIN = {
-    'agregar_producto','administracion','almacen',
-    'crear_articulo_almacen','editar_articulo_almacen',
-    'ajustar_articulo_almacen','retirar_articulo_almacen',
-    'recuperar_articulo_almacen','editar_producto',
+    'agregar_producto','administracion','editar_producto',
     'movimiento_producto','ajustar_existencias_producto',
     'eliminar_producto','recuperar_producto',
     'cambiar_estado_producto','anular_venta',
@@ -136,7 +134,7 @@ def exigir_acceso():
                 cursor.execute(
                     """SELECT id, usuario, rol, activo,
                               permiso_productos, permiso_ventas, permiso_pedidos,
-                              permiso_administracion, permiso_reportes,
+                              permiso_administracion, permiso_almacen, permiso_reportes,
                               permiso_usuarios, es_propietario
                        FROM usuarios WHERE id=%s AND activo=TRUE""",
                     (uid,)
@@ -233,6 +231,7 @@ def panel():
         ('listado_ventas','ventas'),
         ('pedidos','pedidos'),
         ('administracion','administracion'),
+        ('almacen','almacen'),
         ('reportes','reportes')
     ):
         if g.usuario['permiso_' + permiso]:
@@ -292,11 +291,11 @@ def crear_usuario():
                 cursor.execute("""
                     INSERT INTO usuarios(
                         usuario,clave_hash,rol,permiso_productos,permiso_ventas,
-                        permiso_pedidos,permiso_administracion,permiso_reportes,
-                        permiso_usuarios,es_propietario)
-                    VALUES (%s,%s,%s,TRUE,TRUE,%s,%s,%s,FALSE,FALSE)
+                        permiso_pedidos,permiso_administracion,permiso_almacen,
+                        permiso_reportes,permiso_usuarios,es_propietario)
+                    VALUES (%s,%s,%s,TRUE,TRUE,%s,%s,%s,%s,FALSE,FALSE)
                 """, (nombre, generate_password_hash(clave), rol,
-                      habilitado, habilitado, habilitado))
+                      habilitado, habilitado, habilitado, habilitado))
     except psycopg.Error as exc:
         raise click.ClickException('No se pudo crear el usuario. Revisa la base de datos.') from exc
     click.echo('Usuario creado correctamente.')
@@ -723,7 +722,6 @@ def cantidad_articulo_almacen(campo='cantidad'):
 
 
 @app.get('/almacen')
-@solo_admin
 def almacen():
     try:
         with conectar() as conexion:
@@ -758,12 +756,10 @@ def almacen():
         )
     except psycopg.Error:
         app.logger.exception('Error cargando almacén')
-        flash('No se pudo abrir el almacén. Comprueba la conexión.', 'error')
-        return redirect(url_for('administracion'))
+        abort(503, description='No se pudo abrir el almacén. Comprueba la conexión.')
 
 
 @app.post('/almacen/nuevo')
-@solo_admin
 def crear_articulo_almacen():
     validar_csrf()
     try:
@@ -794,7 +790,6 @@ def crear_articulo_almacen():
 
 
 @app.post('/almacen/<int:articulo_id>/editar')
-@solo_admin
 def editar_articulo_almacen(articulo_id):
     validar_csrf()
     try:
@@ -821,7 +816,6 @@ def editar_articulo_almacen(articulo_id):
 
 
 @app.post('/almacen/<int:articulo_id>/existencias')
-@solo_admin
 def ajustar_articulo_almacen(articulo_id):
     validar_csrf()
     try:
@@ -865,7 +859,6 @@ def ajustar_articulo_almacen(articulo_id):
 
 
 @app.post('/almacen/<int:articulo_id>/retirar')
-@solo_admin
 def retirar_articulo_almacen(articulo_id):
     validar_csrf()
     if request.form.get('confirmacion')!='RETIRAR':
@@ -890,7 +883,6 @@ def retirar_articulo_almacen(articulo_id):
 
 
 @app.post('/almacen/<int:articulo_id>/recuperar')
-@solo_admin
 def recuperar_articulo_almacen(articulo_id):
     validar_csrf()
     try:
@@ -1472,7 +1464,8 @@ def usuarios_admin():
                 cursor.execute("""
                     SELECT id, usuario, rol, activo, creado_en, es_propietario,
                            permiso_productos, permiso_ventas, permiso_pedidos,
-                           permiso_administracion, permiso_reportes, permiso_usuarios
+                           permiso_administracion, permiso_almacen,
+                           permiso_reportes, permiso_usuarios
                     FROM usuarios ORDER BY es_propietario DESC, usuario ASC
                 """)
                 usuarios = cursor.fetchall()
@@ -1508,8 +1501,8 @@ def crear_usuario_web():
                     INSERT INTO usuarios(
                        usuario,clave_hash,rol,activo,permiso_productos,
                        permiso_ventas,permiso_pedidos,permiso_administracion,
-                       permiso_reportes,permiso_usuarios,es_propietario)
-                    VALUES (%s,%s,%s,TRUE,%s,%s,%s,%s,%s,%s,FALSE)
+                       permiso_almacen,permiso_reportes,permiso_usuarios,es_propietario)
+                    VALUES (%s,%s,%s,TRUE,%s,%s,%s,%s,%s,%s,%s,FALSE)
                 """, (nombre,generate_password_hash(clave),rol,
                       *(permisos[p] for p in PERMISOS)))
         flash('Usuario creado con los accesos seleccionados.', 'success')
@@ -1542,7 +1535,7 @@ def actualizar_usuario_web(uid):
                 cursor.execute("""
                     UPDATE usuarios SET rol=%s,permiso_productos=%s,
                         permiso_ventas=%s,permiso_pedidos=%s,
-                        permiso_administracion=%s,permiso_reportes=%s,
+                        permiso_administracion=%s,permiso_almacen=%s,permiso_reportes=%s,
                         permiso_usuarios=%s WHERE id=%s
                 """,(rol,*(permisos[p] for p in PERMISOS),uid))
         flash('Accesos del usuario actualizados.', 'success')
